@@ -7,6 +7,32 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.17/dist/purify.min.js"></script>
     <?!= include('shared') ?>
     <style>
+      .filter-panel { background: #fff; border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.06); }
+      .filter-month-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #eef2f5; flex-wrap: wrap; }
+      .month-nav { display: flex; align-items: center; gap: 6px; }
+      .month-step-btn { width: 38px; height: 38px; border-radius: 6px; border: 1px solid #d5dce0; background: #f8fafb; color: #2c3e50; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: 0.15s; flex-shrink: 0; padding: 0; }
+      .month-step-btn:hover:not(:disabled) { background: #ebf5fb; border-color: #3498db; color: #2980b9; }
+      .month-step-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+      .month-select { height: 38px; padding: 0 12px; font-weight: bold; color: #2c3e50; border: 1px solid #d5dce0; border-radius: 6px; background-color: #fff; min-width: 150px; }
+      .filter-meta { display: flex; align-items: center; gap: 10px; }
+      .filter-count { font-size: 0.85em; color: #7f8c8d; white-space: nowrap; }
+      .filter-reset-btn { background: #fff; color: #e74c3c; border: 1px solid #f1948a; padding: 6px 12px; border-radius: 16px; font-size: 0.82em; font-weight: bold; cursor: pointer; transition: 0.15s; white-space: nowrap; }
+      .filter-reset-btn:hover { background: #fdedec; border-color: #e74c3c; }
+      .filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+      .filter-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+      .filter-field label { font-size: 0.78em; font-weight: bold; color: #6c7a89; }
+      .filter-field select { width: 100%; box-sizing: border-box; height: 38px; padding: 0 10px; font-size: 15px; border: 1px solid #d5dce0; border-radius: 6px; background-color: #fcfcfc; color: #2c3e50; text-overflow: ellipsis; }
+      .filter-field select.is-active { border-color: #3498db; background-color: #ebf5fb; color: #1b4f72; font-weight: bold; }
+      .active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e5eaee; }
+      .filter-chip { display: inline-flex; align-items: center; gap: 6px; background: #ebf5fb; color: #1f618d; border: 1px solid #aed6f1; border-radius: 16px; padding: 4px 10px; font-size: 0.82em; font-weight: bold; cursor: pointer; transition: 0.15s; }
+      .filter-chip:hover { background: #d6eaf8; border-color: #5dade2; }
+      .filter-chip-close { font-size: 1.1em; line-height: 1; opacity: 0.75; }
+      .card-hint { font-size: 0.72em; font-weight: normal; color: #7f8c8d; margin-left: 6px; }
+      #category-table tbody tr { cursor: pointer; transition: background-color 0.12s; }
+      #category-table tbody tr:hover { background-color: #f4f9fd; }
+      #category-table tbody tr.is-selected { background-color: #ebf5fb; font-weight: bold; color: #1f618d; }
+      .filter-panel button:focus-visible, .filter-panel select:focus-visible, #category-table tbody tr:focus-visible { outline: 3px solid #85c1e9; outline-offset: 2px; }
+
       .ai-card { border-top: 4px solid #8e44ad; }
       .ai-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 2px solid #f0e6f6; padding-bottom: 10px; margin-bottom: 15px; }
       .ai-header h2 { border: none; padding: 0; margin: 0; color: #8e44ad; display: flex; align-items: center; gap: 8px; }
@@ -23,6 +49,14 @@
       .ai-result-box ul, .ai-result-box ol { padding-left: 1.4em; margin: 0.4em 0; }
 
       @media (max-width: 600px) {
+        .filter-panel { padding: 12px; }
+        .filter-month-row { flex-direction: column; align-items: stretch; gap: 8px; padding-bottom: 10px; margin-bottom: 10px; }
+        .month-nav { width: 100%; }
+        .month-select { flex: 1; min-width: 0; font-size: 16px; text-align: center; text-align-last: center; }
+        .filter-meta { justify-content: space-between; }
+        .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        /* iOS Safariでフォーカス時に自動ズームされないよう16pxを保つ */
+        .filter-field select { font-size: 16px; height: 40px; }
         .ai-btn { width: 100%; }
         .ai-result-box { padding: 10px; font-size: 0.9em; }
         .ai-status { font-size: 0.8em; }
@@ -61,29 +95,55 @@
 
       <div id="report-content" style="display: none;">
 
-        <div class="header-controls">
-          <div class="filter-group">
-            <label for="month-select">表示月:</label>
-            <select id="month-select" onchange="updateReport()"></select>
+        <div class="filter-panel">
+          <div class="filter-month-row">
+            <div class="month-nav">
+              <button type="button" id="prev-month-btn" class="month-step-btn" onclick="stepMonth(1)" aria-label="前月" title="前月">
+                <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                  <path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
+                </svg>
+              </button>
+              <select id="month-select" class="month-select" aria-label="表示月" onchange="updateReport()"></select>
+              <button type="button" id="next-month-btn" class="month-step-btn" onclick="stepMonth(-1)" aria-label="翌月" title="翌月">
+                <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                  <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+                </svg>
+              </button>
+            </div>
+            <div class="filter-meta">
+              <span id="filter-count" class="filter-count"></span>
+              <button type="button" id="reset-filters-btn" class="filter-reset-btn" onclick="resetFilters()" style="display: none;">すべて解除</button>
+            </div>
           </div>
-          <div class="filter-group">
-            <label for="payment-select">支払い方法:</label>
-            <select id="payment-select" onchange="updateReport()">
-              <option value="all">すべて</option>
-            </select>
+
+          <div class="filter-grid">
+            <div class="filter-field">
+              <label for="category-select">費目</label>
+              <select id="category-select" onchange="updateReport()">
+                <option value="all">すべて</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="payment-select">支払い方法</label>
+              <select id="payment-select" onchange="updateReport()">
+                <option value="all">すべて</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="payer-select">支払い者</label>
+              <select id="payer-select" onchange="updateReport()">
+                <option value="all">すべて</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="user-select">利用者</label>
+              <select id="user-select" onchange="updateReport()">
+                <option value="all">すべて</option>
+              </select>
+            </div>
           </div>
-          <div class="filter-group">
-            <label for="payer-select">支払い者:</label>
-            <select id="payer-select" onchange="updateReport()">
-              <option value="all">すべて</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label for="user-select">利用者:</label>
-            <select id="user-select" onchange="updateReport()">
-              <option value="all">すべて</option>
-            </select>
-          </div>
+
+          <div id="active-filters" class="active-filters" style="display: none;"></div>
         </div>
 
         <div class="summary-cards">
@@ -122,7 +182,7 @@
 
         <div style="display: flex; gap: 20px; flex-wrap: wrap;">
           <div class="card" style="flex: 1; min-width: 250px;">
-            <h2>費目別 詳細</h2>
+            <h2>費目別 詳細<span class="card-hint">（選択で絞り込み）</span></h2>
             <table id="category-table"><tbody></tbody></table>
           </div>
           <div class="card" style="flex: 1; min-width: 250px;">
@@ -198,10 +258,126 @@
           .getSavedAiAdvice();
       };
 
-      function initializeData(data) {
-        allData = data;
+      const FILTER_DEFS = [
+        { id: 'category-select', label: '費目' },
+        { id: 'payment-select', label: '支払い方法' },
+        { id: 'payer-select', label: '支払い者' },
+        { id: 'user-select', label: '利用者' }
+      ];
 
-        const months = [...new Set(allData.map(d => d['年月']))].filter(m => m !== '不明').sort().reverse();
+      // 選択肢生成・絞り込み・集計で空費目の扱いがずれないよう1箇所で揃える
+      function categoryOf(row) {
+        const cat = (row['費目'] || '').trim();
+        return cat || 'その他';
+      }
+
+      function populateCategorySelect() {
+        const expenseSet = new Set();
+        const incomeSet = new Set();
+        allData.forEach(row => {
+          const cat = categoryOf(row);
+          if (isIncome(row)) {
+            incomeSet.add(cat);
+          } else {
+            expenseSet.add(cat);
+          }
+        });
+        // 支出・収入の両方に同名費目があると<optgroup>間で重複するため支出側を優先する
+        expenseSet.forEach(cat => incomeSet.delete(cat));
+
+        const sortJa = (a, b) => a.localeCompare(b, 'ja');
+        const expenseCats = [...expenseSet].sort(sortJa);
+        const incomeCats = [...incomeSet].sort(sortJa);
+
+        const categorySelect = document.getElementById('category-select');
+        if (expenseCats.length > 0 && incomeCats.length > 0) {
+          const expGroup = document.createElement('optgroup');
+          expGroup.label = '支出';
+          expenseCats.forEach(cat => expGroup.appendChild(new Option(cat, cat)));
+          categorySelect.appendChild(expGroup);
+
+          const incGroup = document.createElement('optgroup');
+          incGroup.label = '収入';
+          incomeCats.forEach(cat => incGroup.appendChild(new Option(cat, cat)));
+          categorySelect.appendChild(incGroup);
+        } else {
+          expenseCats.concat(incomeCats).forEach(cat => categorySelect.appendChild(new Option(cat, cat)));
+        }
+      }
+
+      function updateMonthButtons() {
+        const monthSelect = document.getElementById('month-select');
+        const idx = monthSelect.selectedIndex;
+        const count = monthSelect.options.length;
+        // 月リストは新しい順なので、前月（古い月）はindex+1、翌月（新しい月）はindex-1
+        document.getElementById('prev-month-btn').disabled = count === 0 || idx >= count - 1;
+        document.getElementById('next-month-btn').disabled = count === 0 || idx <= 0;
+      }
+
+      function stepMonth(delta) {
+        const monthSelect = document.getElementById('month-select');
+        const nextIdx = monthSelect.selectedIndex + delta;
+        if (nextIdx < 0 || nextIdx >= monthSelect.options.length) return;
+        monthSelect.selectedIndex = nextIdx;
+        updateReport();
+      }
+
+      function resetFilters() {
+        FILTER_DEFS.forEach(def => {
+          document.getElementById(def.id).value = 'all';
+        });
+        updateReport();
+      }
+
+      function toggleCategoryFilter(cat) {
+        const select = document.getElementById('category-select');
+        if (![...select.options].some(o => o.value === cat)) return;
+        select.value = select.value === cat ? 'all' : cat;
+        updateReport();
+      }
+
+      function renderFilterState(matchedCount, monthTotalCount) {
+        const activeContainer = document.getElementById('active-filters');
+        activeContainer.innerHTML = '';
+
+        let activeCount = 0;
+        FILTER_DEFS.forEach(def => {
+          const select = document.getElementById(def.id);
+          const active = select.value !== 'all';
+          select.classList.toggle('is-active', active);
+          if (!active) return;
+
+          activeCount++;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'filter-chip';
+          chip.setAttribute('aria-label', `${def.label}「${select.value}」の絞り込みを解除`);
+          chip.onclick = function() {
+            select.value = 'all';
+            updateReport();
+          };
+          const text = document.createElement('span');
+          text.textContent = `${def.label}: ${select.value}`;
+          const close = document.createElement('span');
+          close.className = 'filter-chip-close';
+          close.setAttribute('aria-hidden', 'true');
+          close.textContent = '×';
+          chip.appendChild(text);
+          chip.appendChild(close);
+          activeContainer.appendChild(chip);
+        });
+
+        activeContainer.style.display = activeCount > 0 ? 'flex' : 'none';
+        document.getElementById('reset-filters-btn').style.display = activeCount > 0 ? 'inline-block' : 'none';
+        document.getElementById('filter-count').textContent = activeCount > 0
+          ? `該当 ${matchedCount}件 / 全${monthTotalCount}件`
+          : `全${monthTotalCount}件`;
+      }
+
+      function initializeData(data) {
+        allData = data || [];
+
+        const months = [...new Set(allData.map(d => d['年月']))].filter(m => m && m !== '不明').sort().reverse();
         const monthSelect = document.getElementById('month-select');
         months.forEach(month => {
           let option = document.createElement('option');
@@ -209,6 +385,8 @@
           option.text = month.replace('-', '年') + '月';
           monthSelect.appendChild(option);
         });
+
+        populateCategorySelect();
 
         const payments = [...new Set(allData.map(d => d['支払い方法']))]
           .filter(p => p && p.trim() !== '' && p !== '収入').sort();
@@ -228,17 +406,29 @@
         document.getElementById('loading').style.display = 'none';
         document.getElementById('report-content').style.display = 'block';
 
-        if (months.length > 0) { updateReport(); }
+        if (months.length > 0) {
+          updateReport();
+        } else {
+          updateMonthButtons();
+          renderFilterState(0, 0);
+        }
       }
 
       function updateReport() {
         const selectedMonth = document.getElementById('month-select').value;
+        const selectedCategory = document.getElementById('category-select').value;
         const selectedPay = document.getElementById('payment-select').value;
         const selectedPayer = document.getElementById('payer-select').value;
         const selectedUser = document.getElementById('user-select').value;
 
-        let targetData = allData.filter(d => d['年月'] === selectedMonth);
+        updateMonthButtons();
 
+        let targetData = allData.filter(d => d['年月'] === selectedMonth);
+        const monthTotalCount = targetData.length;
+
+        if (selectedCategory !== 'all') {
+          targetData = targetData.filter(d => categoryOf(d) === selectedCategory);
+        }
         if (selectedPay !== 'all') {
           targetData = targetData.filter(d => d['支払い方法'] === selectedPay);
         }
@@ -248,6 +438,8 @@
         if (selectedUser !== 'all') {
           targetData = targetData.filter(d => (d['利用者'] || d['使用者']) === selectedUser);
         }
+
+        renderFilterState(targetData.length, monthTotalCount);
 
         let totalIncome = 0;
         let totalExpense = 0;
@@ -264,7 +456,7 @@
           } else {
             totalExpense += amount;
 
-            let cat = row['費目'] || 'その他';
+            let cat = categoryOf(row);
             categories[cat] = (categories[cat] || 0) + amount;
 
             let pay = row['支払い方法'] || '不明';
@@ -287,6 +479,19 @@
         balanceEl.style.color = balance >= 0 ? '#2980b9' : '#e74c3c';
 
         renderTable('category-table', categories);
+        document.querySelectorAll('#category-table tbody tr').forEach(tr => {
+          const cat = tr.firstElementChild ? tr.firstElementChild.textContent : '';
+          tr.tabIndex = 0;
+          tr.setAttribute('role', 'button');
+          tr.classList.toggle('is-selected', selectedCategory !== 'all' && cat === selectedCategory);
+          tr.onclick = () => toggleCategoryFilter(cat);
+          tr.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleCategoryFilter(cat);
+            }
+          };
+        });
         renderTable('payment-table', payments);
         renderTable('payer-table', payers);
         renderTable('user-table', users);
